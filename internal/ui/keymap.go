@@ -5,6 +5,8 @@ import "github.com/charmbracelet/bubbles/key"
 type keyMap struct {
 	Up         key.Binding
 	Down       key.Binding
+	PageUp     key.Binding
+	PageDown   key.Binding
 	Top        key.Binding
 	Bottom     key.Binding
 	Visual     key.Binding
@@ -23,6 +25,8 @@ type keyMap struct {
 var keys = keyMap{
 	Up:        key.NewBinding(key.WithKeys("k", "up"), key.WithHelp("k/↑", "up")),
 	Down:      key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j/↓", "down")),
+	PageUp:    key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "page up")),
+	PageDown:  key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "page down")),
 	Top:       key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "top")),
 	Bottom:    key.NewBinding(key.WithKeys("G"), key.WithHelp("G", "bottom")),
 	Visual:    key.NewBinding(key.WithKeys("v"), key.WithHelp("v", "visual select")),

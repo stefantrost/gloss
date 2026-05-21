@@ -96,6 +96,12 @@ func (m Model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case matchKey(msg, keys.Up):
 		m.moveCursor(-1)
 		m.lastKey = ""
+	case matchKey(msg, keys.PageDown):
+		m.moveCursor(m.winHeight / 2)
+		m.lastKey = ""
+	case matchKey(msg, keys.PageUp):
+		m.moveCursor(-(m.winHeight / 2))
+		m.lastKey = ""
 	case matchKey(msg, keys.Top):
 		m.cursor = 0
 		m.clampScroll()
@@ -358,6 +364,7 @@ func (m Model) renderHelp() string {
 
   NORMAL MODE
     j / k / ↑ / ↓   move cursor
+    d / u            page down / page up
     g                jump to top
     G                jump to bottom
     v                enter visual mode
