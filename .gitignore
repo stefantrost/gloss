@@ -1,0 +1,19 @@
+# compiled binary
+gloss
+
+# go build artifacts
+*.test
+*.out
+
+# dependency vendor (not used here, but just in case)
+vendor/
+
+# editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# hermes plans (local notes, not for the repo)
+.hermes/
