@@ -12,6 +12,7 @@ var (
 	modeNormal    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#6BCB77")).Padding(0, 1)
 	modeVisual    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFD93D")).Padding(0, 1)
 	modeInput     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF9F43")).Padding(0, 1)
+	modeEdit      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#4D96FF")).Padding(0, 1)
 	dirtyStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B")).Bold(true)
 	posStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("#AAAAAA"))
 	filenameStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Bold(true)
@@ -26,6 +27,8 @@ func renderStatusBar(m *Model, width int) string {
 		modeStr = modeVisual.Render("VISUAL")
 	case ModeInput:
 		modeStr = modeInput.Render("ANNOTATE")
+	case ModeEdit:
+		modeStr = modeEdit.Render("INSERT")
 	}
 
 	dirty := ""

@@ -20,6 +20,7 @@ const (
 	ModeNormal Mode = iota
 	ModeVisual
 	ModeInput
+	ModeEdit
 )
 
 // Model is the bubbletea model.
@@ -36,6 +37,7 @@ type Model struct {
 	dirty        bool
 	statusMsg    string
 	helpVisible  bool
+	col          int  // column within current line, used by x
 	// ZZ needs two Z presses
 	lastKey string
 	// ]a / [a need a + ] or [ before a
@@ -54,7 +56,7 @@ var (
 func New(f *fileio.File) Model {
 	ti := textinput.New()
 	ti.Placeholder = "annotation text…"
-	ti.CharLimit = 500
+	ti.CharLimit = 0
 	return Model{
 		file:   f,
 		input:  ti,
@@ -83,6 +85,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateVisual(msg)
 		case ModeInput:
 			return m.updateInput(msg)
+		case ModeEdit:
+			return m.updateEdit(msg)
 		}
 	}
 	return m, nil
@@ -153,7 +157,6 @@ func (m Model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.lastKey = ""
 	case matchKey(msg, keys.NextAnnot):
 		if m.lastKey == "]" {
-			// ]a pressed
 			m.jumpAnnotation(1)
 			m.lastKey = ""
 		} else {
@@ -161,21 +164,117 @@ func (m Model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case matchKey(msg, keys.PrevAnnot):
 		if m.lastKey == "[" {
-			// [a: handled when 'a' is pressed, but we check ] and [ in NextAnnot/PrevAnnot
 			m.jumpAnnotation(-1)
 			m.lastKey = ""
 		} else {
 			m.lastKey = "["
 		}
-	default:
-		// handle 'a' after [ or ]
-		if msg.String() == "a" {
-			if m.lastKey == "]" {
-				m.jumpAnnotation(1)
-			} else if m.lastKey == "[" {
-				m.jumpAnnotation(-1)
+
+	case matchKey(msg, keys.InsertBefore):
+		m.input.SetValue(m.file.Lines[m.cursor])
+		m.input.SetCursor(0)
+		m.mode = ModeEdit
+		m.lastKey = ""
+		return m, m.input.Focus()
+
+	case matchKey(msg, keys.InsertAfter):
+		// 'a' also completes ]a / [a annotation jumps
+		if m.lastKey == "]" {
+			m.jumpAnnotation(1)
+			m.lastKey = ""
+		} else if m.lastKey == "[" {
+			m.jumpAnnotation(-1)
+			m.lastKey = ""
+		} else {
+			m.input.SetValue(m.file.Lines[m.cursor])
+			m.input.CursorEnd()
+			m.mode = ModeEdit
+			m.lastKey = ""
+			return m, m.input.Focus()
+		}
+
+	case matchKey(msg, keys.OpenBelow):
+		newLines := make([]string, 0, len(m.file.Lines)+1)
+		newLines = append(newLines, m.file.Lines[:m.cursor+1]...)
+		newLines = append(newLines, "")
+		newLines = append(newLines, m.file.Lines[m.cursor+1:]...)
+		m.file.Lines = newLines
+		m.cursor++
+		m.dirty = true
+		m.clampScroll()
+		m.input.SetValue("")
+		m.input.SetCursor(0)
+		m.mode = ModeEdit
+		m.lastKey = ""
+		return m, m.input.Focus()
+
+	case matchKey(msg, keys.OpenAbove):
+		newLines := make([]string, 0, len(m.file.Lines)+1)
+		newLines = append(newLines, m.file.Lines[:m.cursor]...)
+		newLines = append(newLines, "")
+		newLines = append(newLines, m.file.Lines[m.cursor:]...)
+		m.file.Lines = newLines
+		m.dirty = true
+		m.clampScroll()
+		m.input.SetValue("")
+		m.input.SetCursor(0)
+		m.mode = ModeEdit
+		m.lastKey = ""
+		return m, m.input.Focus()
+
+	case matchKey(msg, keys.DeleteChar):
+		line := []rune(m.file.Lines[m.cursor])
+		if len(line) > 0 {
+			col := m.col
+			if col >= len(line) {
+				col = len(line) - 1
+			}
+			m.file.Lines[m.cursor] = string(append(line[:col], line[col+1:]...))
+			m.dirty = true
+			if newLen := len([]rune(m.file.Lines[m.cursor])); newLen > 0 && m.col >= newLen {
+				m.col = newLen - 1
 			}
 		}
+		m.lastKey = ""
+
+	case matchKey(msg, keys.DeleteLine):
+		if m.lastKey == "d" {
+			if annotation.IsStartMarker(m.file.Lines[m.cursor]) || annotation.IsEndMarker(m.file.Lines[m.cursor]) {
+				m.statusMsg = "cannot delete annotation marker"
+			} else if len(m.file.Lines) == 1 {
+				m.file.Lines[0] = ""
+				m.dirty = true
+			} else {
+				m.file.Lines = append(m.file.Lines[:m.cursor], m.file.Lines[m.cursor+1:]...)
+				if m.cursor >= len(m.file.Lines) {
+					m.cursor = len(m.file.Lines) - 1
+				}
+				m.dirty = true
+			}
+			m.lastKey = ""
+		} else {
+			m.lastKey = "d"
+		}
+
+	case matchKey(msg, keys.ChangeLine):
+		if m.lastKey == "c" {
+			if annotation.IsStartMarker(m.file.Lines[m.cursor]) || annotation.IsEndMarker(m.file.Lines[m.cursor]) {
+				m.statusMsg = "cannot change annotation marker"
+				m.lastKey = ""
+			} else {
+				m.file.Lines[m.cursor] = ""
+				m.dirty = true
+				m.input.SetValue("")
+				m.input.SetCursor(0)
+				m.mode = ModeEdit
+				m.lastKey = ""
+				return m, m.input.Focus()
+			}
+		} else {
+			m.lastKey = "c"
+		}
+
+	default:
 		m.lastKey = ""
 	}
 	return m, nil
@@ -228,6 +327,40 @@ func (m Model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updateEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case matchKey(msg, keys.Cancel):
+		m.file.Lines[m.cursor] = m.input.Value()
+		m.dirty = true
+		m.input.Reset()
+		m.mode = ModeNormal
+		return m, nil
+	case matchKey(msg, keys.Confirm):
+		col := m.input.Position()
+		full := []rune(m.input.Value())
+		before := string(full[:col])
+		after := string(full[col:])
+
+		m.file.Lines[m.cursor] = before
+		newLines := make([]string, 0, len(m.file.Lines)+1)
+		newLines = append(newLines, m.file.Lines[:m.cursor+1]...)
+		newLines = append(newLines, after)
+		newLines = append(newLines, m.file.Lines[m.cursor+1:]...)
+		m.file.Lines = newLines
+		m.cursor++
+		m.dirty = true
+		m.clampScroll()
+
+		m.input.SetValue(after)
+		m.input.SetCursor(0)
+		return m, m.input.Focus()
+	default:
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
+	}
+}
+
 func (m Model) View() string {
 	if m.winHeight == 0 {
 		return ""
@@ -242,6 +375,7 @@ func (m Model) View() string {
 	if m.mode == ModeInput {
 		inputHeight = 3
 	}
+	// ModeEdit renders inline; no extra height needed
 	viewportHeight := m.winHeight - statusHeight - inputHeight
 
 	// annotations set for background coloring
@@ -254,6 +388,18 @@ func (m Model) View() string {
 			sb.WriteString("\n")
 			continue
 		}
+		lineNum := lineNumStyle.Render(fmt.Sprintf("%d", lineIdx+1))
+
+		cursorIndicator := "  "
+		if lineIdx == m.cursor {
+			cursorIndicator = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD93D")).Bold(true).Render("▶ ")
+		}
+
+		if m.mode == ModeEdit && lineIdx == m.cursor {
+			sb.WriteString(lineNum + " " + cursorIndicator + m.input.View() + "\n")
+			continue
+		}
+
 		raw := m.file.Lines[lineIdx]
 		rendered := highlight.Line(raw)
 
@@ -261,8 +407,6 @@ func (m Model) View() string {
 		lo, hi := selBounds(m.selStart, m.selEnd)
 		inSel := m.mode == ModeVisual && lineIdx >= lo && lineIdx <= hi
 		inAnnot := annotSet[lineIdx]
-
-		lineNum := lineNumStyle.Render(fmt.Sprintf("%d", lineIdx+1))
 
 		var lineContent string
 		if inSel {
@@ -273,13 +417,7 @@ func (m Model) View() string {
 			lineContent = rendered
 		}
 
-		// cursor indicator
-		cursor := "  "
-		if lineIdx == m.cursor {
-			cursor = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD93D")).Bold(true).Render("▶ ")
-		}
-
-		sb.WriteString(lineNum + " " + cursor + lineContent + "\n")
+		sb.WriteString(lineNum + " " + cursorIndicator + lineContent + "\n")
 	}
 
 	status := renderStatusBar(&m, m.winWidth)
@@ -364,11 +502,17 @@ func (m Model) renderHelp() string {
 
   NORMAL MODE
     j / k / ↑ / ↓   move cursor
-    d / u            page down / page up
+    ctrl+d / ctrl+u  page down / page up
     g                jump to top
     G                jump to bottom
+    i                insert at start of line
+    a                insert at end of line
+    o / O            open new line below / above
+    x                delete character
+    dd               delete line
+    cc               change line (clear + insert)
     v                enter visual mode
-    c                annotate current line
+    ctrl+a           annotate current line
     ]a / [a          next / previous annotation
     w                save file
     q                quit (warns if unsaved)
@@ -378,8 +522,13 @@ func (m Model) renderHelp() string {
 
   VISUAL MODE
     j / k            extend selection
-    c                annotate selection
+    ctrl+a           annotate selection
     Esc              cancel, back to normal
+
+  INSERT MODE
+    type             edit line
+    Enter            split line at cursor
+    Esc              commit edit, return to normal
 
   ANNOTATE MODE
     type             enter annotation text
