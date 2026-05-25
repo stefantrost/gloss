@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/techscene/gloss/internal/fileio"
+	"github.com/stefantrost/gloss/internal/fileio"
 )
 
 func TestAtomicWrite(t *testing.T) {

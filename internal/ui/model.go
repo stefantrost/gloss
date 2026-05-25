@@ -8,9 +8,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/techscene/gloss/internal/annotation"
-	"github.com/techscene/gloss/internal/fileio"
-	"github.com/techscene/gloss/internal/highlight"
+	"github.com/stefantrost/gloss/internal/annotation"
+	"github.com/stefantrost/gloss/internal/fileio"
+	"github.com/stefantrost/gloss/internal/highlight"
 )
 
 // Mode represents the current editor mode.
@@ -37,7 +37,7 @@ type Model struct {
 	dirty        bool
 	statusMsg    string
 	helpVisible  bool
-	col          int  // column within current line, used by x
+	col          int // column within current line, used by x
 	// ZZ needs two Z presses
 	lastKey string
 	// ]a / [a need a + ] or [ before a
@@ -58,9 +58,9 @@ func New(f *fileio.File) Model {
 	ti.Placeholder = "annotation text…"
 	ti.CharLimit = 0
 	return Model{
-		file:   f,
-		input:  ti,
-		mode:   ModeNormal,
+		file:  f,
+		input: ti,
+		mode:  ModeNormal,
 	}
 }
 

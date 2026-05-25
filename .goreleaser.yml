@@ -1,0 +1,19 @@
+version: 2
+
+builds:
+  - id: gloss
+    binary: gloss
+    main: ./cmd/gloss
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+
+archives:
+  - format: binary
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+release:
+  github: {}

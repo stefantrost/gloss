@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/techscene/gloss/internal/annotation"
+	"github.com/stefantrost/gloss/internal/annotation"
 )
 
 func TestInsertSingleLine(t *testing.T) {

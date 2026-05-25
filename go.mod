@@ -1,4 +1,4 @@
-module github.com/techscene/gloss
+module github.com/stefantrost/gloss
 
 go 1.26.2
 
